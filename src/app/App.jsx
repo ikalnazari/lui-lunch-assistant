@@ -11,6 +11,7 @@ import DepositsPage from '../pages/DepositsPage.jsx';
 import EmployeeTable from '../pages/EmployeesPage.jsx';
 import OrdersPage from '../pages/OrdersPage.jsx';
 import ReportsPage from '../pages/ReportsPage.jsx';
+import SettingsPage from '../pages/SettingsPage.jsx';
 import TransactionsPage from '../pages/TransactionsPage.jsx';
 import useAppRoute from './useAppRoute.js';
 import useLunchAssistant from './useLunchAssistant.js';
@@ -52,6 +53,7 @@ export default function App() {
             <EmployeeTable
               employees={state.filteredEmployees}
               updateAttendance={state.updateAttendance}
+              openEditEmployee={state.openEditEmployee}
               showToast={state.showToast}
             />
           </section>
@@ -69,7 +71,8 @@ export default function App() {
           <OrdersPage
             orders={state.orders}
             employeeById={state.employeeById}
-            savePrice={state.savePrice}
+            saveOrderPrice={state.saveOrderPrice}
+            completeOrder={state.completeOrder}
           />
         );
       case 'deposits':
@@ -98,6 +101,14 @@ export default function App() {
             totalBalance={state.totalBalance}
           />
         );
+      case 'settings':
+        return (
+          <SettingsPage
+            settings={state.settings}
+            saveSettings={state.saveSettings}
+            isSavingSettings={state.isSavingSettings}
+          />
+        );
       default:
         return (
           <Dashboard
@@ -109,7 +120,6 @@ export default function App() {
             spentToday={state.spentToday}
             totalBalance={state.totalBalance}
             setPage={navigateTo}
-            savePrice={state.savePrice}
             refreshSheetData={state.refreshSheetData}
             isRefreshing={state.isRefreshing}
             lastSync={state.lastSync}
@@ -150,9 +160,10 @@ export default function App() {
         form={state.form}
         setForm={state.setForm}
         setModal={state.setModal}
-        addEmployee={state.addEmployee}
+        saveEmployee={state.saveEmployee}
         addDeposit={state.addDeposit}
         isSavingDeposit={state.isSavingDeposit}
+        isSavingEmployee={state.isSavingEmployee}
       />
     </div>
   );

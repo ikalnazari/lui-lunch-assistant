@@ -25,6 +25,7 @@ export default function Transactions({ transactions, employeeById }) {
                 <th>Keterangan</th>
                 <th>Jenis</th>
                 <th>Nominal</th>
+                <th>Bukti</th>
               </tr>
             </thead>
 
@@ -38,6 +39,20 @@ export default function Transactions({ transactions, employeeById }) {
                   <td className="amount">
                     {t.type === 'Deposit' ? '+' : '-'}
                     {money(t.amount)}
+                  </td>
+                  <td>
+                    {t.proofUrl ? (
+                      <a
+                        className="proof-link"
+                        href={t.proofUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        Lihat bukti
+                      </a>
+                    ) : (
+                      <span className="muted">-</span>
+                    )}
                   </td>
                 </tr>
               ))}

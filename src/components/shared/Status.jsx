@@ -9,7 +9,8 @@ import React from 'react';
           : value === 'Izin' ||
             value === 'Cuti' ||
             value === 'Menunggu harga' ||
-            value === 'Menunggu konfirmasi'
+            value === 'Menunggu konfirmasi' ||
+            value === 'Diproses'
             ? 'warning'
             : value === 'Tidak hadir' ||
               value === 'Menipis'
