@@ -3,6 +3,7 @@ import {
   ChartNoAxesCombined,
   History,
   LayoutDashboard,
+  Settings,
   Utensils,
   Users,
   Wallet
@@ -15,7 +16,8 @@ export const routes = [
   { id: 'orders', label: 'Pesanan', path: '/orders', Icon: Utensils },
   { id: 'deposits', label: 'Deposit', path: '/deposits', Icon: Wallet },
   { id: 'transactions', label: 'Transaksi', path: '/transactions', Icon: History },
-  { id: 'reports', label: 'Laporan', path: '/reports', Icon: ChartNoAxesCombined }
+  { id: 'reports', label: 'Laporan', path: '/reports', Icon: ChartNoAxesCombined },
+  { id: 'settings', label: 'Pengaturan', path: '/settings', Icon: Settings }
 ];
 
 export function routeFromPath(pathname) {

@@ -3,22 +3,28 @@ import { X } from 'lucide-react';
 import Status from '../shared/Status.jsx';
 
 export default function Modal({
-  type, employees, form, setForm, setModal, addEmployee, addDeposit, isSavingDeposit
+  type, employees, form, setForm, setModal,
+  saveEmployee, addDeposit, isSavingDeposit, isSavingEmployee
 }) {
   if (!type) return null;
 
   const collection = type === 'collection';
   const deposit = type === 'deposit';
+  const editingEmployee = type === 'employee' && Boolean(form.id);
   const title = collection
     ? 'Daftar penerima pendataan'
     : deposit
       ? 'Tambah deposit'
-      : 'Tambah karyawan';
+      : editingEmployee
+        ? 'Edit karyawan'
+        : 'Tambah karyawan';
   const description = collection
     ? 'Karyawan dengan status Hadir hari ini.'
     : deposit
       ? 'Catat uang masuk ke saldo karyawan.'
-      : 'Masukkan identitas karyawan baru.';
+      : editingEmployee
+        ? 'Perbarui nama atau nomor WhatsApp karyawan.'
+        : 'Masukkan identitas karyawan baru.';
   const presentEmployees = employees.filter(employee => employee.attendance === 'Hadir');
 
   return (
@@ -96,6 +102,21 @@ export default function Modal({
               <option value="Transfer">Transfer</option>
               <option value="Cash">Cash</option>
             </select>
+            <label className="field-label">Bukti deposit (wajib)</label>
+            <input
+              type="file"
+              accept="image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf"
+              onChange={event =>
+                setForm({
+                  ...form,
+                  buktiFile: event.target.files?.[0] || null
+                })
+              }
+            />
+            <p className="muted">
+              Format JPG, PNG, atau PDF. Maksimal 3 MB.
+              {form.buktiFile ? ` Dipilih: ${form.buktiFile.name}` : ''}
+            </p>
             <button
               className="primary-btn full"
               onClick={addDeposit}
@@ -118,8 +139,19 @@ export default function Modal({
               onChange={event => setForm({ ...form, phone: event.target.value })}
               placeholder="628xxxxxxxxxx"
             />
-            <button className="primary-btn full" onClick={addEmployee}>
-              Simpan karyawan
+            <p className="muted">
+              Gunakan format 628xxxxxxxxxx. Saldo awal karyawan baru adalah Rp 0.
+            </p>
+            <button
+              className="primary-btn full"
+              onClick={saveEmployee}
+              disabled={isSavingEmployee}
+            >
+              {isSavingEmployee
+                ? 'Menyimpan...'
+                : editingEmployee
+                  ? 'Simpan perubahan'
+                  : 'Simpan karyawan'}
             </button>
           </>
         )}

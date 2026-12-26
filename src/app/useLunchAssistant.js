@@ -1,10 +1,27 @@
-import { useEffect, useState } from 'react';
+﻿import { useEffect, useState } from 'react';
 import { initialEmployees, initialOrders } from '../data/initialData.js';
+import {
+  defaultSettings,
+  normalizeSettings
+} from '../shared/normalizeSettings.js';
+function readFileAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      const comma = result.indexOf(',');
+      resolve(comma >= 0 ? result.slice(comma + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('Gagal membaca file bukti.'));
+    reader.readAsDataURL(file);
+  });
+}
 
 export default function useLunchAssistant() {
   const [employees, setEmployees] = useState(initialEmployees);
   const [orders, setOrders] = useState(initialOrders);
-  const [transactions] = useState([]);
+  const [transactions, setTransactions] = useState([]);
+  const [settings, setSettings] = useState(defaultSettings);
   const [query, setQuery] = useState('');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [toast, setToast] = useState('');
@@ -14,6 +31,8 @@ export default function useLunchAssistant() {
   const [lastSync, setLastSync] = useState(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isSavingDeposit, setIsSavingDeposit] = useState(false);
+  const [isSavingSettings, setIsSavingSettings] = useState(false);
+  const [isSavingEmployee, setIsSavingEmployee] = useState(false);
 
   function showToast(message) {
     setToast(message);
@@ -31,17 +50,17 @@ export default function useLunchAssistant() {
         throw new Error(payload.message || 'Gagal membaca data karyawan');
       }
 
-      const byName = new Map(payload.karyawan.map(item => [item.nama, item]));
-      setEmployees(previous => previous.map(employee => {
-        const source = byName.get(employee.name);
-        return source
-          ? {
-              ...employee,
-              balance: Number(source.saldo) || 0,
-              phone: String(source.nomorWhatsApp || '').replace(/\D/g, '')
-            }
-          : employee;
+      const sheetEmployees = (payload.karyawan || []).map((item, index) => ({
+        id: Number(item.id) || index + 1,
+        name: item.nama,
+        balance: Number(item.saldo) || 0,
+        phone: String(item.nomorWhatsApp || '').replace(/\D/g, ''),
+        disambut: String(item.disambut || ''),
+        pengingatTerakhir: String(item.pengingatTerakhir || ''),
+        attendance: 'Belum ditentukan'
       }));
+
+      let nextEmployees = sheetEmployees;
 
       try {
         const attendanceResponse = await fetch('/api/attendance');
@@ -52,18 +71,28 @@ export default function useLunchAssistant() {
         }
 
         const attendanceMap = new Map(
-          attendancePayload.kehadiran.map(item => [item.nama, item.status])
+          (attendancePayload.kehadiran || []).map(item => [item.nama, item.status])
         );
-        setEmployees(previous => previous.map(employee => ({
+
+        nextEmployees = sheetEmployees.map(employee => ({
           ...employee,
           attendance: attendanceMap.get(employee.name) || 'Belum ditentukan'
-        })));
-        setSheetStatus(`Sheets tersambung · ${payload.totalKaryawan} karyawan`);
+        }));
+
+        setSheetStatus(
+          `Sheets tersambung Â· ${payload.totalKaryawan ?? sheetEmployees.length} karyawan`
+        );
         showToast('Saldo dan kehadiran berhasil diperbarui.');
       } catch (attendanceError) {
-        setSheetStatus('Saldo tersambung · Kehadiran bermasalah');
+        setSheetStatus('Saldo tersambung Â· Kehadiran bermasalah');
         showToast(`Gagal membaca kehadiran: ${attendanceError.message}`);
       }
+
+      setEmployees(nextEmployees);
+
+      const employeeIdByName = new Map(
+        nextEmployees.map(employee => [employee.name, employee.id])
+      );
 
       try {
         const orderResponse = await fetch('/api/orders');
@@ -73,20 +102,54 @@ export default function useLunchAssistant() {
           throw new Error(orderPayload.message || 'Gagal membaca data pesanan');
         }
 
-        const mappedOrders = orderPayload.pesanan.map(item => {
-          const employee = employees.find(person => person.name === item.nama);
-          return {
-            id: Number(item.id),
-            employeeId: employee?.id,
-            menu: item.pesanan,
-            status: item.status,
-            price: Number(item.harga) || 0,
-            time: String(item.waktu || '').split(' ')[1]?.slice(0, 5) || '-'
-          };
-        }).filter(order => order.employeeId !== undefined);
+        const mappedOrders = (orderPayload.pesanan || []).map(item => ({
+          id: Number(item.id),
+          employeeId: employeeIdByName.get(item.nama),
+          menu: item.pesanan,
+          status: item.status,
+          price: Number(item.harga) || 0,
+          time: String(item.waktu || '').split(' ')[1]?.slice(0, 5) || '-'
+        })).filter(order => order.employeeId !== undefined);
+
         setOrders(mappedOrders);
       } catch (orderError) {
         console.error('Gagal membaca pesanan:', orderError);
+      }
+
+      try {
+        const transactionResponse = await fetch('/api/transactions');
+        const transactionPayload = await transactionResponse.json();
+
+        if (!transactionResponse.ok || !transactionPayload.success) {
+          throw new Error(transactionPayload.message || 'Gagal membaca transaksi');
+        }
+
+        const mappedTransactions = (transactionPayload.transaksi || []).map(item => ({
+          id: item.id,
+          date: item.waktu,
+          employeeId: employeeIdByName.get(item.nama),
+          note: item.keterangan,
+          type: item.jenis,
+          amount: Number(item.nominal) || 0,
+          proofUrl: String(item.bukti || '')
+        })).filter(transaction => transaction.employeeId !== undefined);
+
+        setTransactions(mappedTransactions);
+      } catch (transactionError) {
+        console.error('Gagal membaca transaksi:', transactionError);
+      }
+
+      try {
+        const settingsResponse = await fetch('/api/settings');
+        const settingsPayload = await settingsResponse.json();
+
+        if (!settingsResponse.ok || !settingsPayload.success) {
+          throw new Error(settingsPayload.message || 'Gagal membaca pengaturan');
+        }
+
+        setSettings(normalizeSettings(settingsPayload.pengaturan));
+      } catch (settingsError) {
+        console.error('Gagal membaca pengaturan:', settingsError);
       }
 
       setLastSync(new Date());
@@ -146,51 +209,159 @@ export default function useLunchAssistant() {
     setModal('collection');
   }
 
-  async function savePrice(orderId, price) {
+  async function saveOrderPrice(orderId, price) {
     const amount = Number(price);
     if (!amount || amount <= 0) {
       showToast('Masukkan harga makanan yang valid.');
-      return;
+      return false;
     }
 
     try {
-      const response = await fetch('/api/orders/complete', {
+      const response = await fetch('/api/orders/price', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: orderId, harga: amount })
       });
       const result = await response.json();
-      if (!result.success) {
-        throw new Error(result.message || 'Gagal menyimpan transaksi.');
+
+      if (!response.ok || !result.success) {
+        const suffix =
+          result.code === 'INSUFFICIENT_BALANCE' && result.saldo !== undefined
+            ? ` (saldo Rp ${Number(result.saldo).toLocaleString('id-ID')})`
+            : '';
+        throw new Error((result.message || 'Gagal menyimpan harga.') + suffix);
       }
-      showToast('Transaksi berhasil disimpan.');
-      window.location.reload();
+
+      showToast(result.message || 'Harga tersimpan dan saldo dipotong.');
+      await refreshSheetData();
+      return true;
     } catch (error) {
       showToast(error.message);
+      return false;
     }
   }
 
-  function addEmployee() {
-    const name = (form.name || '').trim();
+  async function completeOrder(orderId) {
+    try {
+      const response = await fetch('/api/orders/complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: orderId })
+      });
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Gagal menyelesaikan pesanan.');
+      }
+
+      showToast(
+        result.notification === 'sent'
+          ? 'Pesanan selesai. Notifikasi pengambilan dikirim ke karyawan.'
+          : 'Pesanan selesai.'
+      );
+      await refreshSheetData();
+      return true;
+    } catch (error) {
+      showToast(error.message);
+      return false;
+    }
+  }
+
+  function openEditEmployee(employee) {
+    setForm({
+      id: employee.id,
+      name: employee.name,
+      phone: employee.phone || ''
+    });
+    setModal('employee');
+  }
+
+  async function saveEmployee() {
+    if (isSavingEmployee) return;
+
+    const name = String(form.name || '').trim();
+    let phone = String(form.phone || '').replace(/\D/g, '');
+
     if (!name) {
       showToast('Nama karyawan wajib diisi.');
       return;
     }
 
-    const id = Math.max(0, ...employees.map(employee => employee.id)) + 1;
-    setEmployees(previous => [
-      ...previous,
-      {
-        id,
-        name,
-        phone: form.phone || '',
-        attendance: 'Belum ditentukan',
-        balance: 0
+    if (phone.startsWith('0')) {
+      phone = `62${phone.slice(1)}`;
+    }
+
+    if (!/^62[0-9]{8,13}$/.test(phone)) {
+      showToast('Nomor WhatsApp tidak valid. Gunakan format 628xxxxxxxxxx.');
+      return;
+    }
+
+    const editingId = form.id ? Number(form.id) : null;
+    setIsSavingEmployee(true);
+
+    try {
+      const response = await fetch(
+        editingId ? '/api/employees/update' : '/api/employees',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(
+            editingId
+              ? { id: editingId, nama: name, nomorWhatsApp: phone }
+              : { nama: name, nomorWhatsApp: phone }
+          )
+        }
+      );
+
+      const payload = await response.json();
+
+      if (!response.ok || !payload.success) {
+        throw new Error(payload.message || 'Gagal menyimpan karyawan.');
       }
-    ]);
-    setModal(null);
-    setForm({});
-    showToast('Karyawan berhasil ditambahkan.');
+
+      setModal(null);
+      setForm({});
+      showToast(
+        payload.message ||
+          (editingId
+            ? 'Data karyawan berhasil diperbarui.'
+            : 'Karyawan berhasil ditambahkan.')
+      );
+      await refreshSheetData();
+    } catch (error) {
+      showToast(`Gagal menyimpan karyawan: ${error.message}`);
+    } finally {
+      setIsSavingEmployee(false);
+    }
+  }
+
+  async function saveSettings(nextSettings) {
+    if (isSavingSettings) return false;
+
+    setIsSavingSettings(true);
+
+    try {
+      const response = await fetch('/api/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(nextSettings)
+      });
+
+      const payload = await response.json();
+
+      if (!response.ok || !payload.success) {
+        throw new Error(payload.message || 'Gagal menyimpan pengaturan.');
+      }
+
+      setSettings(normalizeSettings(payload.pengaturan));
+      showToast(payload.message || 'Pengaturan berhasil disimpan.');
+      return true;
+    } catch (error) {
+      showToast(`Gagal menyimpan pengaturan: ${error.message}`);
+      return false;
+    } finally {
+      setIsSavingSettings(false);
+    }
   }
 
   async function addDeposit() {
@@ -198,6 +369,7 @@ export default function useLunchAssistant() {
 
     const employee = employeeById(Number(form.employeeId));
     const amount = Number(form.amount);
+    const file = form.buktiFile;
 
     if (!employee) {
       showToast('Pilih karyawan terlebih dahulu.');
@@ -209,17 +381,40 @@ export default function useLunchAssistant() {
       return;
     }
 
+    if (!file) {
+      showToast('Bukti deposit wajib diunggah.');
+      return;
+    }
+
+    const allowedTypes = ['image/jpeg', 'image/png', 'application/pdf'];
+
+    if (!allowedTypes.includes(file.type)) {
+      showToast('Format bukti harus JPG, PNG, atau PDF.');
+      return;
+    }
+
+    if (file.size > 3 * 1024 * 1024) {
+      showToast('Ukuran bukti maksimal 3 MB.');
+      return;
+    }
+
     const method = form.method || 'Transfer';
     setIsSavingDeposit(true);
 
     try {
+      const base64 = await readFileAsBase64(file);
       const response = await fetch('/api/deposits', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           nama: employee.name,
           nominal: amount,
-          metode: method
+          metode: method,
+          bukti: {
+            fileName: file.name,
+            mimeType: file.type,
+            base64
+          }
         })
       });
 
@@ -262,7 +457,7 @@ export default function useLunchAssistant() {
   const active = employees.filter(employee => employee.attendance === 'Hadir').length;
   const pending = orders.filter(order => order.status === 'Menunggu harga').length;
   const spentToday = orders
-    .filter(order => order.status === 'Selesai')
+    .filter(order => ['Diproses', 'Selesai'].includes(order.status))
     .reduce((sum, order) => sum + order.price, 0);
   const totalBalance = employees.reduce((sum, employee) => sum + employee.balance, 0);
   const filteredEmployees = employees.filter(employee =>
@@ -273,6 +468,7 @@ export default function useLunchAssistant() {
     employees,
     orders,
     transactions,
+    settings,
     query,
     setQuery,
     mobileOpen,
@@ -286,13 +482,18 @@ export default function useLunchAssistant() {
     lastSync,
     isRefreshing,
     isSavingDeposit,
+    isSavingSettings,
+    isSavingEmployee,
     showToast,
     refreshSheetData,
     employeeById,
     updateAttendance,
     startCollection,
-    savePrice,
-    addEmployee,
+    saveOrderPrice,
+    completeOrder,
+    saveEmployee,
+    openEditEmployee,
+    saveSettings,
     addDeposit,
     exportCsv,
     active,

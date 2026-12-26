@@ -1,10 +1,10 @@
 import React from 'react';
-import { MessageCircle } from 'lucide-react';
+import { MessageCircle, Pencil } from 'lucide-react';
 import Empty from '../components/shared/Empty.jsx';
 import { money } from '../utils/format.js';
 
 export default function EmployeeTable({
-  employees, updateAttendance, setModal, setForm, showToast
+  employees, updateAttendance, openEditEmployee, showToast
 }) {
   function openWhatsApp(employee) {
     const phone = String(employee.phone || '').replace(/\D/g, '');
@@ -37,7 +37,7 @@ export default function EmployeeTable({
             <th>Nomor WhatsApp</th>
             <th>Kehadiran</th>
             <th>Saldo deposit</th>
-            <th>Chat personal</th>
+            <th>Aksi</th>
           </tr>
         </thead>
 
@@ -82,13 +82,21 @@ export default function EmployeeTable({
               <td className="amount">{money(e.balance)}</td>
 
               <td>
-                <button
-                  className="whatsapp-btn"
-                  onClick={() => openWhatsApp(e)}
-                  disabled={!e.phone}
-                >
-                  <MessageCircle size={14} /> Buka WhatsApp
-                </button>
+                <div className="row-actions">
+                  <button
+                    className="secondary-btn compact"
+                    onClick={() => openEditEmployee(e)}
+                  >
+                    <Pencil size={13} /> Edit
+                  </button>
+                  <button
+                    className="whatsapp-btn"
+                    onClick={() => openWhatsApp(e)}
+                    disabled={!e.phone}
+                  >
+                    <MessageCircle size={14} /> WhatsApp
+                  </button>
+                </div>
               </td>
             </tr>
           ))}
